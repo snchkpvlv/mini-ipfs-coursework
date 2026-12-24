@@ -1,24 +1,44 @@
 import hashlib
-import json
+
 import pytest
-from ipfs_node.main import cid, split_chunks, manifest_bytes, assemble_file
+
+from ipfs_node.main import assemble_file, cid, manifest_bytes, split_chunks
 
 
 def test_split_chunks():
     assert split_chunks(b"abcdef", 2) == [b"ab", b"cd", b"ef"]
 
 
+def test_split_chunks_empty_file():
+    assert split_chunks(b"", 2) == []
+
+
+def test_split_chunks_rejects_non_positive_size():
+    with pytest.raises(ValueError):
+        split_chunks(b"abc", 0)
+
+
 def test_cid():
     assert cid(b"hello") == hashlib.sha256(b"hello").hexdigest()
 
 
-def test_assemble_file(tmp_path, monkeypatch):
-    import ipfs_node.main as node
-    monkeypatch.setattr(node, "BLOCKS", tmp_path)
-    data = b"firstsecond"
+def test_manifest_bytes_is_deterministic():
+    assert manifest_bytes(["a", "b"]) == b'{"chunks":["a","b"]}'
+
+
+def test_assemble_file_from_manifest():
     first, second = b"first", b"second"
     first_cid, second_cid = cid(first), cid(second)
-    (tmp_path / first_cid).write_bytes(first)
-    (tmp_path / second_cid).write_bytes(second)
+    blocks = {first_cid: first, second_cid: second}
     manifest = {"chunks": [first_cid, second_cid]}
-    assert assemble_file(manifest) == data
+
+    assert assemble_file(manifest, blocks.__getitem__) == b"firstsecond"
+
+
+def test_assemble_file_detects_corrupted_block():
+    good = b"good"
+    expected_cid = cid(good)
+    manifest = {"chunks": [expected_cid]}
+
+    with pytest.raises(ValueError, match="Некорректный CID"):
+        assemble_file(manifest, lambda _: b"corrupted")

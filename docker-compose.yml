@@ -1,31 +1,78 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: mini_ipfs
+      POSTGRES_USER: ipfs
+      POSTGRES_PASSWORD: ipfs_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ipfs -d mini_ipfs"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   node1:
     build: .
     environment:
-      IPFS_DATA_DIR: /data
-      IPFS_PEER: http://node2:8000
+      DATABASE_URL: postgresql://ipfs:ipfs_password@postgres:5432/mini_ipfs
+      NODE_ID: node1
+      NODE_ADVERTISE_URL: http://node1:8000
+      IPFS_BLOCK_SIZE: 262144
+      NODE_HEARTBEAT_INTERVAL: 10
+      NODE_TTL_SECONDS: 35
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
       - "8001:8000"
-    volumes:
-      - node1_data:/data
+    restart: unless-stopped
 
   node2:
     build: .
     environment:
-      IPFS_DATA_DIR: /data
-      IPFS_PEER: http://node1:8000
+      DATABASE_URL: postgresql://ipfs:ipfs_password@postgres:5432/mini_ipfs
+      NODE_ID: node2
+      NODE_ADVERTISE_URL: http://node2:8000
+      IPFS_BLOCK_SIZE: 262144
+      NODE_HEARTBEAT_INTERVAL: 10
+      NODE_TTL_SECONDS: 35
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
       - "8002:8000"
-    volumes:
-      - node2_data:/data
+    restart: unless-stopped
+
+  # Необязательная третья нода. Она автоматически зарегистрируется
+  # в PostgreSQL и станет доступна остальным нодам без изменения их конфигурации.
+  node3:
+    build: .
+    profiles: ["extra-replica"]
+    environment:
+      DATABASE_URL: postgresql://ipfs:ipfs_password@postgres:5432/mini_ipfs
+      NODE_ID: node3
+      NODE_ADVERTISE_URL: http://node3:8000
+      IPFS_BLOCK_SIZE: 262144
+      NODE_HEARTBEAT_INTERVAL: 10
+      NODE_TTL_SECONDS: 35
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8003:8000"
+    restart: unless-stopped
 
   uploader:
     build: ./uploader
     environment:
       IPFS_NODE_URL: http://node1:8000
+    depends_on:
+      - node1
     ports:
       - "8000:8000"
+    restart: unless-stopped
 
 volumes:
-  node1_data:
-  node2_data:
+  postgres_data:

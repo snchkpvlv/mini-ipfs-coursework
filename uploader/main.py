@@ -1,5 +1,6 @@
 import os
 import uuid
+
 import httpx
 from fastapi import FastAPI, HTTPException
 
@@ -9,7 +10,6 @@ app = FastAPI(title="Uploader", description="Создаёт файл и отпр
 
 @app.post("/upload")
 async def create_and_upload():
-    # Сервис самостоятельно создаёт небольшой текстовый файл.
     content = (
         "Это тестовый файл, созданный сервисом uploader.\n"
         "Он загружается в упрощённое IPFS-хранилище.\n"
@@ -23,6 +23,10 @@ async def create_and_upload():
             )
             response.raise_for_status()
             result = response.json()
-        return {"message": "Файл создан и загружен", "original_size": len(content), **result}
-    except Exception as exc:
+        return {
+            "message": "Файл создан и загружен",
+            "original_size": len(content),
+            **result,
+        }
+    except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
